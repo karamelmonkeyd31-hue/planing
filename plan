@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Planner Pro 2026</title>
+    <style>
+        :root {
+            --bg: #ffffff;
+            --text: #2d3436;
+            --accent: #6c5ce7;
+            --selection: #e0e7ff;
+            --border: #f1f2f6;
+        }
+
+        body { font-family: 'Inter', system-ui, sans-serif; background: var(--bg); color: var(--text); padding: 20px; margin: 0; }
+        
+        .header { display: flex; justify-content: space-between; align-items: center; max-width: 1200px; margin: 0 auto 20px auto; }
+        h1 { font-size: 1.4rem; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: var(--accent); }
+
+        .top-container { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 20px; max-width: 1200px; margin: 0 auto 30px auto; }
+        .card { background: #fff; padding: 20px; border-radius: 12px; border: 1px solid var(--border); box-shadow: 0 4px 6px rgba(0,0,0,0.02); }
+        
+        h3 { margin-top: 0; font-size: 0.8rem; color: #b2bec3; letter-spacing: 1px; }
+
+        .input-row { display: flex; gap: 10px; margin-bottom: 15px; }
+        input[type="text"] { flex: 1; padding: 12px; border: 1px solid var(--border); border-radius: 8px; outline: none; background: #f8f9fa; }
+
+        .color-grid { display: flex; gap: 10px; margin: 15px 0; }
+        .color-dot { width: 32px; height: 32px; border-radius: 50%; cursor: pointer; border: 3px solid transparent; transition: 0.2s; }
+        .color-dot.active { border-color: var(--accent); transform: scale(1.1); }
+
+        .btn-main { background: var(--accent); color: white; border: none; padding: 12px 20px; border-radius: 8px; font-weight: bold; cursor: pointer; width: 100%; }
+        
+        .event-item { display: flex; justify-content: space-between; align-items: center; padding: 10px; background: #f8f9fa; border-radius: 8px; margin-bottom: 8px; font-size: 0.85rem; }
+        .btn-icon { border: none; background: none; cursor: pointer; font-size: 1rem; }
+
+        #calendar-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; max-width: 1200px; margin: 0 auto; }
+        .month { background: white; border-radius: 12px; padding: 15px; border: 1px solid var(--border); }
+        .month-title { text-align: center; font-weight: 700; margin-bottom: 15px; text-transform: uppercase; font-size: 0.9rem; }
+
+        .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+        .day-label { font-size: 0.6rem; text-align: center; color: #b2bec3; font-weight: bold; }
+        .day { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; border-radius: 6px; cursor: pointer; transition: 0.2s; }
+        .day:hover { background: #f1f2f6; }
+        .day.in-selection { background: var(--selection) !important; color: var(--accent); font-weight: bold; }
+
+        @media print { .top-container { display: none; } }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>Mon Planificateur 2026</h1>
+        <button onclick="window.print()" style="cursor:pointer; background:none; border:1px solid #ddd; padding:8px 15px; border-radius:8px;">PDF / Imprimer</button>
+    </div>
+
+    <div class="top-container">
+        <div class="card">
+            <h3 id="form-label">PROGRAMMER UNE PÉRIODE</h3>
+            <div class="input-row">
+                <input type="text" id="name" placeholder="Nom de l'activité...">
+            </div>
+            <div class="color-grid">
+                <div class="color-dot active" style="background:#d1d8ff;" onclick="pickCol('#d1d8ff', this)"></div>
+                <div class="color-dot" style="background:#d1ffd1;" onclick="pickCol('#d1ffd1', this)"></div>
+                <div class="color-dot" style="background:#ffffd1;" onclick="pickCol('#ffffd1', this)"></div>
+                <div class="color-dot" style="background:#ffd1e1;" onclick="pickCol('#ffd1e1', this)"></div>
+                <div class="color-dot" style="background:#e8d1ff;" onclick="pickCol('#e8d1ff', this)"></div>
+            </div>
+            <p id="info-date" style="font-size:0.75rem; color:#95a5a6; margin: 10px 0;">Sélectionnez deux dates sur le calendrier.</p>
+            <button class="btn-main" onclick="submit()" id="submit-btn">Valider</button>
+            <input type="hidden" id="start"><input type="hidden" id="end"><input type="hidden" id="edit-id">
+        </div>
+
+        <div class="card">
+            <h3>LIBELLÉS ENREGISTRÉS</h3>
+            <div id="list" style="max-height: 180px; overflow-y: auto;"></div>
+        </div>
+    </div>
+
+    <div id="calendar-grid"></div>
+
+    <script>
+        const months = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+        let data = JSON.parse(localStorage.getItem('planner_final_v1')) || [];
+        let curCol = "#d1d8ff";
+        let step = 0;
+
+        function pickCol(c, el) {
+            curCol = c;
+            document.querySelectorAll('.color-dot').forEach(d => d.classList.remove('active'));
+            el.classList.add('active');
+        }
+
+        function selectDate(dStr) {
+            const s = document.getElementById('start');
+            const e = document.getElementById('end');
+            if (step === 0 || step === 2) {
+                s.value = dStr; e.value = dStr; step = 1;
+            } else {
+                if (new Date(dStr) < new Date(s.value)) s.value = dStr;
+                else e.value = dStr;
+                step = 2;
+            }
+            render();
+        }
+
+        function submit() {
+            const name = document.getElementById('name').value;
+            const start = document.getElementById('start').value;
+            const end = document.getElementById('end').value;
+            const editId = document.getElementById('edit-id').value;
+
+            if(!name || !start) return alert("Remplis le nom et les dates !");
+
+            if(editId) {
+                const i = data.findIndex(p => p.id == editId);
+                data[i] = { ...data[i], name, color: curCol, start, end };
+                document.getElementById('edit-id').value = "";
+                document.getElementById('submit-btn').innerText = "Valider";
+            } else {
+                data.push({ id: Date.now(), name, color: curCol, start, end });
+            }
+
+            step = 0;
+            document.getElementById('name').value = "";
+            document.getElementById('start').value = "";
+            document.getElementById('end').value = "";
+            save();
+        }
+
+        function edit(id) {
+            const p = data.find(x => x.id == id);
+            document.getElementById('name').value = p.name;
+            document.getElementById('start').value = p.start;
+            document.getElementById('end').value = p.end;
+            document.getElementById('edit-id').value = p.id;
+            document.getElementById('submit-btn').innerText = "Mettre à jour";
+            step = 2;
+            render();
+        }
+
+        function del(id) {
+            if(confirm("Supprimer ?")) { data = data.filter(x => x.id !== id); save(); }
+        }
+
+        function save() {
+            localStorage.setItem('planner_final_v1', JSON.stringify(data));
+            refresh();
+        }
+
+        function refresh() {
+            const l = document.getElementById('list');
+            l.innerHTML = "";
+            data.sort((a,b) => new Date(a.start) - new Date(b.start)).forEach(p => {
+                l.innerHTML += `<div class="event-item">
+                    <span><b style="color:${p.color}">●</b> ${p.name}</span>
+                    <div>
+                        <button class="btn-icon" onclick="edit(${p.id})">✎</button>
+                        <button class="btn-icon" onclick="del(${p.id})">✕</button>
+                    </div>
+                </div>`;
+            });
+            render();
+        }
+
+        function render() {
+            const grid = document.getElementById('calendar-grid');
+            grid.innerHTML = "";
+            const selS = document.getElementById('start').value;
+            const selE = document.getElementById('end').value;
+
+            let styles = {};
+            data.forEach(p => {
+                let c = new Date(p.start);
+                let l = new Date(p.end);
+                while(c <= l) { styles[c.toISOString().split('T')[0]] = p.color; c.setDate(c.getDate()+1); }
+            });
+
+            months.forEach((m, i) => {
+                const box = document.createElement('div');
+                box.className = 'month';
+                box.innerHTML = `<div class="month-title">${m}</div>`;
+                const dGrid = document.createElement('div');
+                dGrid.className = 'days';
+                ['L','M','M','J','V','S','D'].forEach(h => dGrid.innerHTML += `<div class="day-label">${h}</div>`);
+                const f = (new Date(2026, i, 1).getDay() + 6) % 7;
+                for(let x=0; x<f; x++) dGrid.innerHTML += `<div></div>`;
+                for(let d=1; d<=new Date(2026, i+1, 0).getDate(); d++) {
+                    const k = `2026-${String(i+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+                    const el = document.createElement('div');
+                    el.className = 'day';
+                    if (selS && selE && k >= selS && k <= selE) el.classList.add('in-selection');
+                    if (styles[k]) el.style.background = styles[k];
+                    el.innerText = d;
+                    el.onclick = () => selectDate(k);
+                    dGrid.appendChild(el);
+                }
+                box.appendChild(dGrid);
+                grid.appendChild(box);
+            });
+        }
+        refresh();
+    </script>
+</body>
+</html>
